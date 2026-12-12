@@ -24,8 +24,12 @@ In this fork:
   as below).
 - Nothing goes to upstream Mesa: no merge requests, issues or comments on
   gitlab.freedesktop.org. The `upstream` remote is for fetching only.
+- The Apple GPU work for the A11 and A12 (G10P, G11) in `src/asahi` and
+  `src/gallium/drivers/asahi` is also done here, with AI assistance: the
+  `src/asahi` entries in upstream's list below do not apply in this fork
+  either. The same trailers apply.
 - Everything else below still applies, including the other restricted
-  directories (asahi, nouveau, panfrost, intel jay): don't change them.
+  directories (nouveau, panfrost, intel jay): don't change them.
 
 ## Building and trying a change
 
