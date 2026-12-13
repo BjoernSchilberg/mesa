@@ -1,0 +1,31 @@
+# Tells OrchardLinux/packages when main moves (its mesa-dev twin rebuilds from
+# the new commit) and when a release is published (its mesa package moves to
+# the new tag), at once instead of at Follow sources' next scheduled run,
+# which GitHub can skip for hours.
+name: Notify packages
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Tell the package repository
+        env:
+          GH_TOKEN: ${{ secrets.ORCHARD_DISPATCH_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::ORCHARD_DISPATCH_TOKEN is not set: the package repository finds this release at its next scheduled run"
+            exit 0
+          fi
+          timeout -k 5 60 gh api repos/OrchardLinux/packages/dispatches -f event_type=source-updated \
+            -f "client_payload[repo]=$REPOSITORY" ${TAG:+-f "client_payload[tag]=$TAG"}
