@@ -617,6 +617,18 @@ hk_cmd_buffer_get_cs_general(struct hk_cmd_buffer *cmd, struct hk_cs **ptr,
    if ((*ptr) == NULL) {
       /* Allocate root control stream */
       size_t initial_size = 65536;
+#if AGX_G11
+      /* The A12 ends a render before each draw that blends a target not in
+       * the tilebuffer (see hk_draw), so a command buffer can hold thousands
+       * of renders: 1825 for one frame of a canvas page with 4x MSAA. At 64
+       * KiB each, their roots took 228 MiB and ran the iPad 8 out of memory.
+       * Start graphics streams at 16 KiB, which still holds the first draw's
+       * hk_ensure_cs_has_space, and link on (tested on the A12, not the A11).
+       * Compute streams cannot link on G11 and keep 64 KiB.
+       */
+      if (!compute && !agx_is_g10p(&hk_cmd_buffer_device(cmd)->dev))
+         initial_size = 16384;
+#endif
       struct agx_ptr root = hk_pool_alloc(cmd, initial_size, 1024);
       if (!root.cpu)
          return NULL;
