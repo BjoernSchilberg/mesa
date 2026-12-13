@@ -5669,9 +5669,12 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
                                       g11_outputs);
       unsigned minx, miny, maxx, maxy;
 
-      agx_get_scissor_extents(&ctx->viewport[0],
-                              ctx->rast->base.scissor ? &ctx->scissor[0] : NULL,
-                              &batch->key, &minx, &miny, &maxx, &maxy);
+      /* The viewport's tiles, not cut by the scissor: the tiler bins each
+       * primitive into every tile of its bounds, and the scissor only clips it
+       * later.
+       */
+      agx_get_scissor_extents(&ctx->viewport[0], NULL, &batch->key, &minx,
+                              &miny, &maxx, &maxy);
       if (maxx > minx && maxy > miny) {
          cost += (uint64_t)AGX_G11_HEAP_TILE_B *
                  (DIV_ROUND_UP(maxx, 32) - minx / 32) *
