@@ -180,8 +180,9 @@ agx_pack_zls_control(struct agx_zls_control_packed *packed,
  * Each draw also takes heap per tile it touches, whatever its primitive
  * count: 400 full-screen quad draws at 1024x1024 fit, 1500 overflowed, and a
  * WebGL test's textured ones overflowed at about 400, so 20-27 B. Charged
- * for every tile in the draw's viewport and scissor, since coverage is not
- * known on the CPU.
+ * for every tile in the draw's viewport, since coverage is not known on the
+ * CPU. Not only the tiles in its scissor: the tiler bins each primitive into
+ * every tile of its bounds and the scissor clips it later, see hk_g11_tiles.
  */
 #define AGX_G11_HEAP_TILE_B 24
 
