@@ -318,9 +318,14 @@ hk_build_bg_eot(struct hk_cmd_buffer *cmd, const VkRenderingInfo *info,
 
       /* Partial render programs exist only to store/load the tilebuffer to
        * main memory. When render targets are already spilled to main memory,
-       * there's nothing to do, except to reload G11's tilebuffer copy.
+       * there's nothing to do, except to reload G11's tilebuffer copy. With
+       * G11 block stores, fragments no longer write a render target that has
+       * a tilebuffer copy to memory (agx_nir_lower_tilebuffer.c): the
+       * end-of-tile program stores it instead.
        */
-      if (key.tib.spilled[i] && (store || (partial_render && !key.tib.g11_tib[i])))
+      bool g11_blkst = key.tib.g11_tib[i] && agx_g11_blkst();
+      if (key.tib.spilled[i] && !g11_blkst &&
+          (store || (partial_render && !key.tib.g11_tib[i])))
          continue;
 
       if (store) {
