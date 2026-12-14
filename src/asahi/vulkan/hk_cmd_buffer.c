@@ -607,6 +607,21 @@ hk_g11_add_address(void *desc, unsigned start, uint64_t offset_B)
 }
 
 /*
+ * Move a render target's texture (pbe false) or PBE descriptor to the layer of
+ * the G11 render being recorded (hk_g11_layer_cs).
+ */
+void
+hk_g11_layer_desc(struct hk_cmd_buffer *cmd, unsigned rt, void *desc, bool pbe)
+{
+   struct hk_rendering_state *render = &cmd->state.gfx.render;
+
+   if (AGX_G11 && render->g11_layer) {
+      hk_g11_add_address(desc, pbe ? 64 : 66,
+                         render->g11_layer * render->g11_rt_stride_B[rt]);
+   }
+}
+
+/*
  * Texture and PBE descriptors of a spilled render target, at the layer of
  * the G11 render being recorded (hk_g11_layer_cs). Each layer is a render of
  * its own, so the descriptors stay 2D.
@@ -1005,6 +1020,13 @@ hk_cs_init_graphics(struct hk_cmd_buffer *cmd, struct hk_cs *cs)
 
       cs->cr.layers = 1;
       render->g11_cs[l] = cs;
+
+      if (render->g11_progs) {
+         const struct hk_g11_layer_progs *p = &render->g11_progs[l];
+
+         cs->cr.bg.main = cs->cr.bg.partial = p->bg_partial;
+         cs->cr.eot.main = cs->cr.eot.partial = p->eot_partial;
+      }
    }
 
    /* Barrier to enforce GPU-CPU coherency, in case this batch is back to back
