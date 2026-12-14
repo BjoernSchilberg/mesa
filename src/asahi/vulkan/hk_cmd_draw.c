@@ -3948,7 +3948,14 @@ hk_g11_outputs(struct hk_cmd_buffer *cmd)
                                            : 64;
 }
 
-/* 32x32 tiles a draw can touch: its viewports and scissors, in the render */
+/*
+ * 32x32 tiles a draw can touch: its viewports, in the render. Not the
+ * scissors: the tiler bins each primitive into every tile of its bounds, and
+ * the scissor only clips it later. On the A12, draws of one triangle over a
+ * whole 2048x2048 render hang after 1000-1500 when scissored to a 32x32 tile,
+ * or after 100-200 that each also change state, while the same draws of a tiny
+ * triangle in that tile complete at 4000 and 450.
+ */
 static uint64_t
 hk_g11_tiles(struct hk_cmd_buffer *cmd)
 {
@@ -3964,14 +3971,6 @@ hk_g11_tiles(struct hk_cmd_buffer *cmd)
       float x1 = MIN2(MAX2(vp->x, vp->x + vp->width), cr->width);
       float y1 = MIN2(MAX2(vp->y, vp->y + vp->height), cr->height);
 
-      if (i < dyn->vp.scissor_count) {
-         const VkRect2D *s = &dyn->vp.scissors[i];
-
-         x0 = MAX2(x0, s->offset.x);
-         y0 = MAX2(y0, s->offset.y);
-         x1 = MIN2(x1, (float)s->offset.x + s->extent.width);
-         y1 = MIN2(y1, (float)s->offset.y + s->extent.height);
-      }
       if (x1 > x0 && y1 > y0) {
          minx = MIN2(minx, x0);
          miny = MIN2(miny, y0);
