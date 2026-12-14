@@ -160,6 +160,13 @@ struct hk_bg_eot {
    struct agx_counts_packed counts;
 };
 
+/* Programs of one layer's render of a G11 layered render, see
+ * hk_g11_build_layer_progs
+ */
+struct hk_g11_layer_progs {
+   struct hk_bg_eot bg_partial, eot_main, eot_partial;
+};
+
 struct hk_render_registers {
    uint32_t width, height, layers;
    uint32_t zls_width, zls_height;
@@ -214,6 +221,7 @@ struct hk_rendering_state {
    uint32_t g11_layers, g11_layer;
    uint64_t g11_rt_stride_B[HK_MAX_RTS], g11_z_stride_B, g11_s_stride_B;
    struct hk_cs *g11_cs[HK_G11_MAX_LAYERS];
+   struct hk_g11_layer_progs *g11_progs;
 
    /* G11: render targets have a tilebuffer copy, see hk_g11_tib_on */
    bool g11_tib;
@@ -893,6 +901,9 @@ void hk_cmd_buffer_flush_push_descriptors(struct hk_cmd_buffer *cmd,
 
 void hk_meta_resolve_rendering(struct hk_cmd_buffer *cmd,
                                const VkRenderingInfo *pRenderingInfo);
+
+void hk_g11_layer_desc(struct hk_cmd_buffer *cmd, unsigned rt, void *desc,
+                       bool pbe);
 
 void hk_rt_descs(struct hk_cmd_buffer *cmd, unsigned rt,
                  struct agx_texture_packed out[2]);

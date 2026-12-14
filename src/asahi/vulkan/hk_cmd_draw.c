@@ -412,15 +412,17 @@ hk_build_bg_eot(struct hk_cmd_buffer *cmd, const VkRenderingInfo *info,
       if (key.op[rt] == AGX_BG_LOAD) {
          uses_txf = true;
 
-         const struct agx_texture_packed *desc =
-            key.tib.layered ? &iview->planes[0].layered_background
-                            : &iview->planes[0].background;
+         struct agx_texture_packed desc =
+            key.tib.layered ? iview->planes[0].layered_background
+                            : iview->planes[0].background;
+
+         hk_g11_layer_desc(cmd, rt, &desc, false);
 
          agx_usc_pack(&b, TEXTURE, cfg) {
             /* Shifted to match eMRT indexing, could be optimized */
             cfg.start = rt * 2;
             cfg.count = 1;
-            cfg.buffer = hk_pool_upload(cmd, desc, sizeof(*desc), 8);
+            cfg.buffer = hk_pool_upload(cmd, &desc, sizeof(desc), 8);
          }
 
          nr_tex = (rt * 2) + 1;
@@ -432,14 +434,16 @@ hk_build_bg_eot(struct hk_cmd_buffer *cmd, const VkRenderingInfo *info,
          agx_usc_uniform(&b, 4 + (8 * rt), 8, colour);
          uniforms = MAX2(uniforms, 4 + (8 * rt) + 8);
       } else if (key.op[rt] == AGX_EOT_STORE) {
-         const struct agx_pbe_packed *desc = key.tib.layered
-                                                ? &iview->planes[0].layered_eot
-                                                : &iview->planes[0].eot;
+         struct agx_pbe_packed desc = key.tib.layered
+                                         ? iview->planes[0].layered_eot
+                                         : iview->planes[0].eot;
+
+         hk_g11_layer_desc(cmd, rt, &desc, true);
 
          agx_usc_pack(&b, TEXTURE, cfg) {
             cfg.start = rt;
             cfg.count = 1;
-            cfg.buffer = hk_pool_upload(cmd, desc, sizeof(*desc), 8);
+            cfg.buffer = hk_pool_upload(cmd, &desc, sizeof(desc), 8);
          }
 
          nr_tex = rt + 1;
@@ -523,6 +527,40 @@ hk_build_bg_eot(struct hk_cmd_buffer *cmd, const VkRenderingInfo *info,
    }
 
    return ret;
+}
+
+/*
+ * G11 renders each layer of a layered render on its own (hk_g11_layer_cs). The
+ * partial background and the end-of-tile programs load and store the
+ * tilebuffer copy, so each layer's render gets its own, at that layer of the
+ * attachments. The main background program is built per layer already
+ * (hk_CmdBeginRendering).
+ */
+static void
+hk_g11_build_layer_progs(struct hk_cmd_buffer *cmd,
+                         const VkRenderingInfo *info,
+                         bool incomplete_render_area)
+{
+   struct hk_rendering_state *render = &cmd->state.gfx.render;
+   struct hk_g11_layer_progs *progs =
+      hk_pool_alloc(cmd, sizeof(*progs) * render->g11_layers, 8).cpu;
+   if (!progs)
+      return;
+
+   unsigned layer = render->g11_layer;
+
+   for (unsigned l = 0; l < render->g11_layers; ++l) {
+      render->g11_layer = l;
+      progs[l].bg_partial =
+         hk_build_bg_eot(cmd, info, false, true, incomplete_render_area);
+      progs[l].eot_main =
+         hk_build_bg_eot(cmd, info, true, false, incomplete_render_area);
+      progs[l].eot_partial =
+         hk_build_bg_eot(cmd, info, true, true, incomplete_render_area);
+   }
+
+   render->g11_layer = layer;
+   render->g11_progs = progs;
 }
 
 static void
@@ -718,6 +756,9 @@ hk_CmdBeginRendering(VkCommandBuffer commandBuffer,
       hk_build_bg_eot(cmd, pRenderingInfo, true, false, incomplete_render_area);
    render->cr.eot.partial =
       hk_build_bg_eot(cmd, pRenderingInfo, true, true, incomplete_render_area);
+
+   if (render->g11_layers)
+      hk_g11_build_layer_progs(cmd, pRenderingInfo, incomplete_render_area);
 
    render->cr.isp_bgobjvals = 0x300;
 
@@ -1031,8 +1072,11 @@ hk_CmdEndRendering2KHR(VkCommandBuffer commandBuffer,
    }
 
    for (unsigned l = 0; l < render->g11_layers; ++l) {
-      if (render->g11_cs[l])
-         render->g11_cs[l]->cr.eot.main = render->cr.eot.main;
+      if (render->g11_cs[l]) {
+         render->g11_cs[l]->cr.eot.main = render->g11_progs
+                                             ? render->g11_progs[l].eot_main
+                                             : render->cr.eot.main;
+      }
    }
 
    perf_debug(cmd, "End rendering");
